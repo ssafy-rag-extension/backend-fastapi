@@ -4,12 +4,11 @@ HTTP 요청/응답 처리 및 라우팅
 """
 from fastapi import APIRouter, Depends, Header, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional, List
+from typing import List
 import logging
 from app.core.utils.timezone_utils import now_kst
 
 from app.core.database import get_db
-from app.core.auth.check_role import check_role
 from app.core.schemas import BaseResponse
 from ..schemas.image_request import ImageGenerateRequest
 from ..schemas.image_regenerate_request import ImageRegenerateRequest
@@ -41,7 +40,6 @@ def get_image_service(
 @router.post("/generate", response_model=BaseResponse[ImageGenerateResponse])
 async def generate_image(
     request: ImageGenerateRequest,
-    x_user_role: str = Depends(check_role("USER", "ADMIN")),
     x_user_uuid: str = Header(..., alias="x-user-uuid"),
     image_service: ImageService = Depends(get_image_service),
     db: AsyncSession = Depends(get_db)
@@ -92,7 +90,6 @@ async def generate_image(
 @router.post("/regenerate", response_model=BaseResponse[ImageGenerateResponse])
 async def regenerate_image(
     request: ImageRegenerateRequest,
-    x_user_role: str = Depends(check_role("USER", "ADMIN")),
     x_user_uuid: str = Header(..., alias="x-user-uuid"),
     image_service: ImageService = Depends(get_image_service),
     db: AsyncSession = Depends(get_db)
@@ -142,7 +139,6 @@ async def regenerate_image(
 
 @router.get("", response_model=BaseResponse[List[ImageResponse]])
 async def get_user_images(
-    x_user_role: str = Depends(check_role("USER", "ADMIN")),
     x_user_uuid: str = Header(..., alias="x-user-uuid"),
     limit: int = Query(default=20, ge=1, le=100, description="페이지당 항목 수"),
     offset: int = Query(default=0, ge=0, description="건너뛸 항목 수"),
@@ -182,7 +178,6 @@ async def get_user_images(
 @router.get("/{image_id}", response_model=BaseResponse[ImageResponse])
 async def get_image(
     image_id: str,
-    _: str = Depends(check_role("USER", "ADMIN")),
     image_service: ImageService = Depends(get_image_service),
     db: AsyncSession = Depends(get_db)
 ):
@@ -216,7 +211,6 @@ async def get_image(
 @router.delete("/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_image(
     image_id: str,
-    x_user_role: str = Depends(check_role("USER", "ADMIN")),
     x_user_uuid: str = Header(..., alias="x-user-uuid"),
     image_service: ImageService = Depends(get_image_service),
     db: AsyncSession = Depends(get_db)
