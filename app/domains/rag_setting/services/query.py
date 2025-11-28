@@ -9,6 +9,7 @@ from sqlalchemy.orm import noload, selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException, status
 
+from ....core.config import DEFAULT_PAGE_SIZE
 from ..models.query_template import QueryGroup, uuid_to_binary, binary_to_uuid
 from ..models.strategy import Strategy
 from ..schemas.query import QueryTemplatePartialUpdateRequest
@@ -332,7 +333,7 @@ async def create_query_template(
 async def list_query_templates(
     session: AsyncSession,
     page_num: int = 1,
-    page_size: int = 20,
+    page_size: int = DEFAULT_PAGE_SIZE,
 ) -> Tuple[List[QueryGroup], int]:
     """
     Query 템플릿 목록 조회 (윈도우 함수를 사용한 최적화 버전)
@@ -348,28 +349,22 @@ async def list_query_templates(
     # 윈도우 함수를 사용한 전체 카운트 계산
     total_count_window = func.count(QueryGroup.query_group_no).over().label('total_count')
 
-    # 서브쿼리: 필터링과 정렬을 적용한 기본 쿼리
-    subquery = select(
-        QueryGroup.query_group_no,
-        QueryGroup.name,
-        QueryGroup.is_default,
-        total_count_window
-    )
-
-    # 정렬 (이름 오름차 순)
-    subquery = subquery.order_by(QueryGroup.name.asc())
-
-    # 페이지네이션 적용
+    # 페이지네이션 오프셋
     offset = (page_num - 1) * page_size
-    subquery = subquery.offset(offset).limit(page_size)
 
-    # 서브쿼리를 서브쿼리로 래핑
-    subquery = subquery.subquery()
-
-    # 최종 쿼리: QueryGroup 객체로 조회 (관계 로딩 비활성화)
+    # 서브쿼리: 필터링과 정렬을 적용한 기본 쿼리
     query = (
-        select(QueryGroup, subquery.c.total_count)
-        .join(subquery, QueryGroup.query_group_no == subquery.c.query_group_no)
+        select(
+            QueryGroup,
+            total_count_window
+        )
+        .order_by(
+            QueryGroup.is_default.desc(),
+            QueryGroup.name.asc(),
+            QueryGroup.query_group_no.asc()
+        )
+        .offset(offset)
+        .limit(page_size)
         .options(
             noload(QueryGroup.transformation_strategy),
             noload(QueryGroup.retrieval_strategy),
@@ -388,7 +383,7 @@ async def list_query_templates(
     if not rows:
         return [], 0
 
-    query_groups = [row[0] for row in rows]
+    query_groups = [query_group for query_group, _ in rows]
     total_items = rows[0][1] if rows else 0
 
     return query_groups, total_items
