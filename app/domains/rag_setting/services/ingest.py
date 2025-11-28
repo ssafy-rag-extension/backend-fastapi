@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, noload
 from fastapi import HTTPException, status
 
+from ....core.config import DEFAULT_PAGE_SIZE
 from ..models.ingest_template import (
     IngestGroup,
     ExtractionGroup,
@@ -21,7 +22,7 @@ from ..models.strategy import Strategy
 async def list_ingest_groups(
     session: AsyncSession,
     page_num: int = 1,
-    page_size: int = 20,
+    page_size: int = DEFAULT_PAGE_SIZE,
 ) -> Tuple[List[IngestGroup], int]:
     """
     Ingest 그룹 목록 조회 (윈도우 함수를 사용한 최적화 버전)
@@ -38,30 +39,27 @@ async def list_ingest_groups(
         (Ingest 그룹 목록, 전체 항목 수)
     """
     # 윈도우 함수를 사용한 전체 카운트 계산
-    # count() over()는 필터링된 결과 전체의 개수를 각 행에 포함시킴
     total_count_window = func.count(IngestGroup.ingest_group_no).over().label('total_count')
 
-    # 서브쿼리: 필터링과 정렬을 적용한 기본 쿼리
-    subquery = select(
-        IngestGroup.ingest_group_no,
-        IngestGroup.name,
-        IngestGroup.is_default,
-        total_count_window
-    ).order_by(IngestGroup.name.asc())
-
-    # 페이지네이션 적용
+    # 페이지네이션 오프셋
     offset = (page_num - 1) * page_size
-    subquery = subquery.offset(offset).limit(page_size)
 
-    # 서브쿼리를 서브쿼리로 래핑
-    subquery = subquery.subquery()
-
-    # 최종 쿼리: IngestGroup 객체로 조회하면서 불필요한 관계 로딩 비활성화
+    # 서브쿼리: 필터링과 정렬을 적용한 기본 쿼리
     query = (
-        select(IngestGroup, subquery.c.total_count)
-        .join(subquery, IngestGroup.ingest_group_no == subquery.c.ingest_group_no)
+        select(
+            IngestGroup,
+            total_count_window
+        )
+        .order_by(
+            IngestGroup.is_default.desc(),
+            IngestGroup.name.asc(),
+            IngestGroup.ingest_group_no.asc()
+        )
+        .offset(offset)
+        .limit(page_size)
         .options(
             noload(IngestGroup.chunking_strategy),
+            noload(IngestGroup.sparse_embedding_strategy),
             noload(IngestGroup.extraction_groups),
             noload(IngestGroup.embedding_groups),
         )
@@ -75,10 +73,10 @@ async def list_ingest_groups(
     if not rows:
         return [], 0
 
-    groups = [row[0] for row in rows]
+    ingest_groups = [ingest_group for ingest_group, _ in rows]
     total_items = rows[0][1] if rows else 0
 
-    return groups, total_items
+    return ingest_groups, total_items
 
 
 async def verify_strategy_exists(

@@ -10,7 +10,7 @@ This module exposes pagination defaults so callers can reliably import
 # ============================================
 
 # Default number of items per page
-DEFAULT_PAGE_SIZE = 20
+DEFAULT_PAGE_SIZE = 100
 
 # Maximum allowed items per page
 MAX_PAGE_SIZE = 100
