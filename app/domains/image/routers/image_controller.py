@@ -16,6 +16,7 @@ from ..schemas.image_generate_response import ImageGenerateResponse
 from ..schemas.image_response import ImageResponse
 from ..services.image_service import ImageService
 from ..services.minio_service import MinIOService
+from ..services.gemini_client import GMSClient
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +32,11 @@ def get_minio_service() -> MinIOService:
 
 
 def get_image_service(
+    gemini_client: GMSClient = Depends(GMSClient),
     minio_service: MinIOService = Depends(get_minio_service)
 ) -> ImageService:
     """ImageService 의존성 주입"""
-    return ImageService(minio_service)
+    return ImageService(gemini_client, minio_service)
 
 
 @router.post("/generate", response_model=BaseResponse[ImageGenerateResponse])

@@ -9,7 +9,10 @@ from typing import List, Optional
 from app.core.utils.timezone_utils import now_kst
 from PIL import Image
 from io import BytesIO
+from pathlib import Path
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config.settings import settings
 from app.domains.file.models.file import File
 from app.domains.user.models.user import User
@@ -17,30 +20,26 @@ from app.domains.file.repositories.file_repository import FileRepository
 from app.domains.offer.repositories.offer_repository import OfferRepository
 from app.domains.file.repositories.file_category_repository import FileCategoryRepository
 from app.domains.user.repositories.user_repository import UserRepository
-from ..schemas.image_request import ImageGenerateRequest
-from ..schemas.image_regenerate_request import ImageRegenerateRequest
-from ..schemas.image_response import ImageResponse
-from .minio_service import MinIOService
-from .gemini_client import GeminiClient
 from app.core.utils.uuid_utils import _build_presigned_key
 from app.domains.file.services.presign import get_presigned_url
-from pathlib import Path
+
+from app.domains.image.schemas.image_request import ImageGenerateRequest
+from app.domains.image.schemas.image_regenerate_request import ImageRegenerateRequest
+from app.domains.image.schemas.image_response import ImageResponse
+from app.domains.image.schemas.image_generate_response import ImageGenerateResponse
+from app.domains.image.services.gemini_client import GMSClient
+from app.domains.image.services.minio_service import MinIOService
 
 logger = logging.getLogger(__name__)
 
 
 class ImageService:
-    def __init__(self, minio_service: MinIOService):
+    def __init__(self,
+                 gemini_client: GMSClient = Depends(),
+                 minio_service: MinIOService = Depends()):
+        self.gemini_client = gemini_client
         self.minio_service = minio_service
-        self._gemini_client: Optional[GeminiClient] = None
-    
-    @property
-    def gemini_client(self) -> GeminiClient:
-        """GeminiClient를 lazy initialization으로 생성 (이미지 생성 시에만 필요)"""
-        if self._gemini_client is None:
-            self._gemini_client = GeminiClient()
-        return self._gemini_client
-    
+
     async def get_user_by_uuid(
         self,
         user_uuid: str,
