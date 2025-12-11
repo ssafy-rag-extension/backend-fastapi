@@ -79,7 +79,7 @@ class Settings(BaseSettings):
 
     # Gemini API 설정
     gemini_api_key: str = ""
-    gemini_image_model_name: str = ""
+    gemini_image_model_name: str = "gemini-2.0-flash-exp-image-generation"
 
     # LLM 설정 (매출 리포트 AI 요약용)
     llm_provider: str = "gpt"  # "qwen" or "gpt"
